@@ -1,36 +1,72 @@
 import axios from 'axios';
 import { ShopsResponse, ShopDetailsResponse } from './types';
 
-const API_BASE_URL = 'https://backend.zuppstore.tech/zupp/api/v1'; // Direct to backend
+const API_BASE_URL = 'https://backend.zuppstore.tech/zupp/api/v1';
 
-// TODO: Replace this with your actual auth token
-const AUTH_TOKEN = 'eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJGOUN3MFZzTkpuYVhkbW9YS29pY2RkVHo3UnIxIiwiaWF0IjoxNzYxMzc3NzAzLCJleHAiOjE3NjE0NjQxMDN9.tx2tjXmNsBm9ZBxAhJNvbqHnrH_ugGGphIFtH4TqWXvqqM96ffyZzKJp_AsX752h0EyrBMXMFiKfBfE07U6XPg';
+// This will hold the token dynamically. It's not exported, so it's private to this module.
+let dynamicAuthToken: string | null = null;
 
-// Create axios instance with default headers for shop/product listing (public endpoints)
+// Create axios instance without the Authorization header initially
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
-    'X-App-Type': 'shopkeeper', // Default for public endpoints (shops, products)
-    'Authorization': `Bearer ${AUTH_TOKEN}`,
+    'X-App-Type': 'shopkeeper',
   },
 });
 
-// Create a separate client for upload operations that require script role
+// Create a separate client for upload operations
 const uploadApiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
-    'X-App-Type': 'script', // Required for POST /uploads/shop-product
-    'Authorization': `Bearer ${AUTH_TOKEN}`,
+    'X-App-Type': 'script',
   },
 });
 
+// Use an interceptor to add the token to every request dynamically
+const addAuthTokenInterceptor = (config: any) => {
+  if (dynamicAuthToken) {
+    config.headers.Authorization = `Bearer ${dynamicAuthToken}`;
+  }
+  return config;
+};
+
+apiClient.interceptors.request.use(addAuthTokenInterceptor);
+uploadApiClient.interceptors.request.use(addAuthTokenInterceptor);
+
 export const apiService = {
+  // New function to refresh the auth token
+  refreshAuthToken: async (): Promise<void> => {
+    console.log('🔄 Refreshing auth token...');
+    try {
+      // Use the configured apiClient to make the POST request for consistency
+      const response = await apiClient.post('/shopkeeper-auth/refresh', {
+        refreshToken: "df84b776-736f-48ee-97e6-69a46ecf6528"
+      }, {
+        headers: {
+          'X-App-Type': 'script'
+        }
+      });
+      
+      if (response.data && response.data.data.bearerToken) {
+        dynamicAuthToken = response.data.data.bearerToken;
+        console.log('✅ Auth token refreshed successfully.');
+      } else {
+        console.error('❌ Refresh token response did not contain a bearerToken.');
+        throw new Error('Invalid token response');
+      }
+    } catch (error) {
+      console.error('💥 Failed to refresh auth token:', error);
+      // Clear the token if refresh fails to prevent using an old one
+      dynamicAuthToken = null;
+      throw error; // Re-throw the error to be handled by the caller
+    }
+  },
   // Fetch shops with pagination
   fetchShops: async (latitude: number, longitude: number, page: number = 0, size: number = 20): Promise<ShopsResponse> => {
     console.log('🔍 Fetching shops with auth token...');
@@ -75,7 +111,7 @@ export const apiService = {
 
   // Update product images using POST endpoint (PUT doesn't support imageUrl)
   updateProductImages: async (shopId: string, product: any, newImageUrls: string[]) => {
-    console.log(`🔄 Updating product images - Product: ${product.id}`);
+    console.log(`🔄 Updating product images for shop ${shopId} - Product: ${product.id}`);
     
     // Note: We're using SCRIPT role WITHOUT shopId parameter to:
     // 1. Avoid shop ownership validation (no "Shopkeeper does not own this shop" error)
@@ -106,6 +142,18 @@ export const apiService = {
     
     console.log('✅ Product images updated successfully in global products DB');
     return response.data;
+  },
+
+  // Placeholder for adding a new product
+  addProduct: async (productData: any): Promise<any> => {
+    console.log('📝 Adding new product with data:', productData);
+    // In a real application, you would POST this to your backend
+    // For example: const response = await apiClient.post('/products', productData);
+    // Here, we just simulate a successful API call
+    return new Promise(resolve => setTimeout(() => {
+      console.log('✅ Simulated product addition successful');
+      resolve({ success: true, data: productData });
+    }, 1000));
   },
 
   // Initialize (no longer needed, but keeping for compatibility)

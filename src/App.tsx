@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Shop, Product } from './types';
 import { apiService } from './api';
+import AddProductPage from './pages/AddProductPage';
 
 function App() {
   const [shops, setShops] = useState<Shop[]>([]);
@@ -8,6 +9,9 @@ function App() {
   const [products, setProducts] = useState<{ category: string; products: Product[] }[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  
+  // Add product page state
+  const [showAddProduct, setShowAddProduct] = useState(false);
   
   // Image reordering modal state
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -25,7 +29,17 @@ function App() {
   const DEFAULT_LONGITUDE = 73.94966611638665;
 
   useEffect(() => {
-    fetchAllShops();
+    const initialize = async () => {
+      try {
+        await apiService.refreshAuthToken();
+        fetchAllShops();
+      } catch (error) {
+        setError('Failed to initialize application. Please check your connection and refresh.');
+        console.error('Initialization error:', error);
+      }
+    };
+
+    initialize();
   }, []);
 
   // ESC key listener for modal
@@ -218,7 +232,14 @@ function App() {
         </div>
       )}
 
-      {!selectedShop ? (
+      {showAddProduct ? (
+        <div>
+          <button className="back-button" onClick={() => setShowAddProduct(false)}>
+            ← Back
+          </button>
+          <AddProductPage />
+        </div>
+      ) : !selectedShop ? (
         // Shops listing view
         <div>
           <h2>Shops ({shops.length})</h2>
@@ -418,6 +439,17 @@ function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Floating Add Product Button - Only show when a shop is selected */}
+      {!showAddProduct && selectedShop && (
+        <button 
+          className="add-product-button always-fixed" 
+          onClick={() => setShowAddProduct(true)}
+          title="Add New Product"
+        >
+          +
+        </button>
       )}
     </div>
   );
